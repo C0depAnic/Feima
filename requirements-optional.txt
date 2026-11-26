@@ -1,0 +1,3 @@
+# Optional: smooth PNG scaling; not needed for USB or profile operations.
+# Ubuntu/Kubuntu users may use python3-pil and python3-pil.imagetk instead.
+Pillow>=9.1
