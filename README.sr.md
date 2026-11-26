@@ -9,6 +9,24 @@ Nezvanični Linux alat za testirani **F_K12 makropad: 12 tastera i dva enkodera*
 - **cyber_light**: indikator svetline monitora i DDC/CI kontrola, uz povezivanje
   točkića preko KDE prečica. [Podešavanje](docs/CYBER_LIGHT.md).
 
+## Prikaz programa
+
+**Feima menu** — brzo biranje profila i pokretanje programa. Stavka Cyber VU
+je korisnikov dodatni program i nije deo ovog repozitorijuma.
+
+![Feima menu](docs/images/feima-menu.png)
+
+**Feima main** — dodele tastera, enkodera i RGB podešavanja.
+
+![Feima main](docs/images/feima-main.png)
+
+**cyber_light** — indikator svetline monitora u sistemskoj kaseti.
+
+![Indikator svetline monitora](docs/images/cyber-light-tray.png)
+
+Fotografije makropada i zadnje nalepnice nalaze se u
+[dokumentaciji hardvera](docs/HARDWARE.md#photographs-of-the-tested-unit).
+
 ## Pokretanje
 
 Zadrži sve fajlove zajedno, u folderu po izboru. Za Kubuntu/Ubuntu:

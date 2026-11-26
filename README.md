@@ -6,6 +6,27 @@ Feima grew out of using a vendor-configurable macropad on Kubuntu. It provides a
 
 **Unofficial community project.** It is not a universal macropad driver and is not affiliated with the device vendor. The interface is currently in Serbian; this guide is in English. [Srpsko uputstvo](README.sr.md).
 
+## Screenshots
+
+### Feima menu
+
+Quick profile switching and program shortcuts. The screenshot shows the
+maintainer's custom menu; **Cyber VU is a custom entry, not included in this repository**.
+
+![Feima menu with profile shortcuts and optional character artwork](docs/images/feima-menu.png)
+
+### Feima main
+
+Configure twelve keys, both encoders and RGB lighting; save reusable profiles.
+
+![Feima main showing key and encoder assignments](docs/images/feima-main.png)
+
+### cyber_light
+
+The tray indicator shows the monitor brightness (80% in this example).
+
+![cyber_light brightness indicator in the KDE system tray](docs/images/cyber-light-tray.png)
+
 ## What is included?
 
 | File | Purpose |
@@ -40,6 +61,16 @@ The supplied implementation targets:
 - The visual layout with **encoders at the bottom**.
 
 The maintainer has tested the application on **Kubuntu in an X11 session**. Other devices sharing a product name or USB ID are not automatically compatible. Wayland global shortcuts and other Linux desktops have not been validated here. See [hardware details and limitations](docs/HARDWARE.md).
+
+### Tested physical unit
+
+Twelve keys and two encoders, shown with the encoders at the bottom.
+Keycap legends are physical labels, not the current programmed assignments.
+
+<img src="docs/images/macropad-front.jpg" alt="Tested macropad with yellow keycaps and two rotary encoders" width="420">
+
+The rear label names **Shenzhen Hongyeyuan Technology Co., Ltd** and batch
+**20240516**. See the [label photograph and identification notes](docs/HARDWARE.md#photographs-of-the-tested-unit).
 
 ## Requirements
 
