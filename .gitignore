@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+*.log
+*.tmp
+*.bak
+*~
+.DS_Store
+Thumbs.db
+# Runtime state is normally outside this repository; do not commit local copies.
+meni.json
+pripremljene_dodele.json
+poslednji_upis.json
+taster_menija.json
+*.lock
+logs/
+# Optional personal profiles: keep them in this untracked directory.
+profiles-local/
