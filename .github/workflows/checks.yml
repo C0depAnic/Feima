@@ -1,0 +1,17 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tk for import checks
+        run: sudo apt-get update && sudo apt-get install -y python3-tk
+      - name: Check shell syntax
+        run: bash -n Feima_main.sh Feima_meni.sh dozvole_usb.sh cyber_light.sh
+      - name: Check brightness script syntax without optional dependencies
+        run: python3 -c "import ast, pathlib; ast.parse(pathlib.Path('cyber_light.py').read_text())"
+      - name: Run tests without USB or a display
+        run: /usr/bin/python3 -m unittest discover -s tests -v
