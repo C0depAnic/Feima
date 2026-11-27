@@ -33,14 +33,14 @@ SETTINGS = CONFIG / 'meni.json'
 
 def parse_menu(data):
     if not isinstance(data, dict) or data.get('format') != 'cyber-feima-menu' or data.get('version') != 1:
-        raise ValueError('Nepoznat format Cyber menija.')
+        raise ValueError('Unknown Feima menu format.')
     actions = data.get('actions')
     if not isinstance(actions, list) or len(actions) > 100:
-        raise ValueError('Neispravan spisak stavki menija.')
+        raise ValueError('Invalid menu item list.')
     result = []
     for action in actions:
         if not isinstance(action, dict) or not isinstance(action.get('name'), str) or not action['name'].strip():
-            raise ValueError('Svaka stavka mora imati naziv.')
+            raise ValueError('Every menu item must have a name.')
         kind = action.get('kind')
         if kind == 'profile' and isinstance(action.get('path'), str) and action['path'] and '\x00' not in action['path']:
             result.append({'kind': kind, 'name': action['name'], 'path': action['path']})
@@ -48,7 +48,7 @@ def parse_menu(data):
                 isinstance(part, str) and '\x00' not in part for part in action['argv']):
             result.append({'kind': kind, 'name': action['name'], 'argv': action['argv']})
         else:
-            raise ValueError('Neispravna komanda ili putanja u meniju.')
+            raise ValueError('Invalid menu command or path.')
     return result
 
 
@@ -56,8 +56,8 @@ def default_menu():
     return [
         {'kind': 'program', 'name': 'Feima main',
          'argv': ['python3', 'Feima_main.py']},
-        {'kind': 'profile', 'name': 'Numerički profil — primer', 'path': 'numericka.json'},
-        {'kind': 'profile', 'name': 'Alternativni profil — primer', 'path': 'alternativna.json'},
+        {'kind': 'profile', 'name': 'Numeric profile — example', 'path': 'numericka.json'},
+        {'kind': 'profile', 'name': 'Alternative profile — example', 'path': 'alternativna.json'},
     ]
 
 
@@ -88,7 +88,7 @@ def program_command(argv):
 def profile_command(filename):
     path, entries, rgb = load_profile_document(resolve_profile_path(filename))
     if not {s: e for s, e in entries.items() if s != MENU_SLOT} and rgb is None:
-        raise ValueError('Profil sadrži samo zaštićeni taster menija ili je prazan.')
+        raise ValueError('Profile is empty or contains only the reserved menu key.')
     return [sys.executable, str(HERE / 'Feima_main.py'), str(path),
             '--ack-pause', '0.1', '--keep-menu-key']
 
@@ -105,16 +105,16 @@ class Menu(tk.Tk):
         self.events = queue.Queue()
         self.buttons = []
         self.actions = default_menu()
-        self.status = tk.StringVar(value='Izaberi profil ili program • Esc zatvara meni')
+        self.status = tk.StringVar(value='Select a profile or program • Esc closes the menu')
         self.active = tk.StringVar(value='')
         self.configure_dialogs()
         try:
             if SETTINGS.exists():
                 self.actions = parse_menu(json.loads(SETTINGS.read_text(encoding='utf-8')))
         except (OSError, ValueError) as error:
-            messagebox.showerror('Feima menu', 'Meni nije učitan. Fajl nije prepisan.\n' + str(error), parent=self)
+            messagebox.showerror('Feima menu', 'Menu not loaded. The file was not overwritten.\n' + str(error), parent=self)
             self.destroy()
-            raise RuntimeError('Neispravna konfiguracija menija.') from error
+            raise RuntimeError('Invalid menu configuration.') from error
         self.columnconfigure(0, weight=1, minsize=390)
         self.columnconfigure(1, weight=0, minsize=240)
         self.rowconfigure(2, weight=1)
@@ -157,13 +157,13 @@ class Menu(tk.Tk):
         self.status_label.grid(row=3, column=0, sticky='ew', padx=20, pady=(0, 8))
         bar = tk.Frame(self, bg=BG)
         bar.grid(row=4, column=0, sticky='w', padx=18, pady=(0, 8))
-        self.add_profile_btn = self.button(bar, '+ Profil', self.add_profile)
+        self.add_profile_btn = self.button(bar, '+ Profile', self.add_profile)
         self.add_program_btn = self.button(bar, '+ Program', self.add_program)
-        self.manage_btn = self.button(bar, 'Uredi spisak', self.manage)
+        self.manage_btn = self.button(bar, 'Edit list', self.manage)
         controls = tk.Frame(self, bg=BG)
         controls.grid(row=5, column=0, sticky='w', padx=18, pady=(0, 16))
-        self.key_btn = self.button(controls, 'Podesi taster menija', self.setup_key)
-        self.close_btn = self.button(controls, 'Zatvori', self.close)
+        self.key_btn = self.button(controls, 'Set menu key', self.setup_key)
+        self.close_btn = self.button(controls, 'Close', self.close)
         self.controls = [self.add_profile_btn, self.add_program_btn, self.manage_btn, self.key_btn, self.close_btn]
         self.bind('<Escape>', lambda _: self.close())
         self.bind('<Down>', lambda _: self.move_focus(1))
@@ -261,11 +261,11 @@ class Menu(tk.Tk):
         try:
             state = read_write_state()
             if state and not state[0]['in_progress'] and not state[0].get('failed'):
-                self.active.set('Poslednji upis: ' + Path(state[0]['source']).name)
+                self.active.set('Last write: ' + Path(state[0]['source']).name)
             else:
-                self.active.set('Poslednji profil nije potvrđen ili još nije zabeležen.')
+                self.active.set('The last profile was not acknowledged or has not been recorded yet.')
         except (OSError, ValueError):
-            self.active.set('Zapis poslednjeg profila nije dostupan.')
+            self.active.set('The last-profile record is unavailable.')
         for i, action in enumerate(self.actions):
             color = GOLD
             if action['kind']=='profile':
@@ -290,44 +290,44 @@ class Menu(tk.Tk):
             btn.bind('<Return>',lambda _, b=btn:b.invoke())
             self.buttons.append(btn)
         if not self.actions:
-            tk.Label(self.list_frame,text='Dodaj profil ili program dugmadima ispod.',bg=BG,fg=MUTED).pack(pady=20)
+            tk.Label(self.list_frame,text='Use the buttons below to add a profile or program.',bg=BG,fg=MUTED).pack(pady=20)
 
     def commit_actions(self, proposed):
         data={'format':'cyber-feima-menu','version':1,'actions':proposed}
         try:
             parse_menu(data); save_json(SETTINGS,data)
         except (OSError,ValueError) as error:
-            messagebox.showerror('Čuvanje menija',str(error),parent=self);return False
+            messagebox.showerror('Save menu',str(error),parent=self);return False
         self.actions=proposed;self.rebuild();return True
 
     def add_profile(self):
         if self.busy:return
-        path=filedialog.askopenfilename(parent=self,title='Profil za meni',initialdir=str(HERE),filetypes=[('Feima profil','*.json')])
+        path=filedialog.askopenfilename(parent=self,title='Add profile to menu',initialdir=str(HERE),filetypes=[('Feima profile','*.json')])
         if not path:return
         try:
             profile_command(path)
         except (OSError,ValueError) as error:
-            messagebox.showerror('Profil',str(error),parent=self);return
-        name=simpledialog.askstring('Naziv','Naziv u meniju:',initialvalue=Path(path).stem,parent=self)
+            messagebox.showerror('Profile',str(error),parent=self);return
+        name=simpledialog.askstring('Name','Menu label:',initialvalue=Path(path).stem,parent=self)
         if name and name.strip():
             self.commit_actions(self.actions+[{'kind':'profile','name':name.strip(),'path':stored_profile_path(path)}])
 
     def add_program(self):
         if self.busy:return
-        name=simpledialog.askstring('Program','Naziv u meniju:',parent=self)
+        name=simpledialog.askstring('Program','Menu label:',parent=self)
         if not name or not name.strip():return
-        text=simpledialog.askstring('Komanda','Komanda i argumenti (npr. konsole):\nPutanje sa razmacima stavi pod navodnike.',parent=self)
+        text=simpledialog.askstring('Command','Command and arguments (e.g. konsole):\nQuote paths containing spaces.',parent=self)
         if not text:return
         try:
             argv=shlex.split(text)
-            if not argv:raise ValueError('Komanda je prazna.')
+            if not argv:raise ValueError('The command is empty.')
             action={'kind':'program','name':name.strip(),'argv':argv}
             self.commit_actions(self.actions+[action])
-        except ValueError as error:messagebox.showerror('Komanda',str(error),parent=self)
+        except ValueError as error:messagebox.showerror('Command',str(error),parent=self)
 
     def manage(self):
         if self.busy:return
-        window=tk.Toplevel(self);window.title('Stavke menija');window.configure(bg=BG)
+        window=tk.Toplevel(self);window.title('Menu items');window.configure(bg=BG)
         window.geometry('480x360');window.transient(self)
         items=copy.deepcopy(self.actions)
         listing=tk.Listbox(window,bg=PANEL,fg=FG,selectbackground=ACCENT,selectforeground=FG,exportselection=False)
@@ -348,14 +348,14 @@ class Menu(tk.Tk):
         def rename():
             i=selected()
             if i is None:return
-            title=simpledialog.askstring('Naziv','Novi naziv:',initialvalue=items[i]['name'],parent=window)
+            title=simpledialog.askstring('Name','New label:',initialvalue=items[i]['name'],parent=window)
             if title and title.strip():items[i]['name']=title.strip();redraw(i)
         bar=tk.Frame(window,bg=BG);bar.pack(padx=12,pady=(0,8))
-        for title, command in (('Gore',lambda:move(-1)),('Dole',lambda:move(1)),('Naziv',rename),('Ukloni',remove)):
+        for title, command in (('Up',lambda:move(-1)),('Down',lambda:move(1)),('Name',rename),('Remove',remove)):
             self.button(bar,title,command)
         bottom=tk.Frame(window,bg=BG);bottom.pack(pady=(0,12))
-        self.button(bottom,'Sačuvaj',lambda:window.destroy() if self.commit_actions(items) else None)
-        self.button(bottom,'Otkaži',window.destroy)
+        self.button(bottom,'Save',lambda:window.destroy() if self.commit_actions(items) else None)
+        self.button(bottom,'Cancel',window.destroy)
         redraw();window.grab_set();self.wait_window(window)
 
     def activate(self,index):
@@ -364,14 +364,14 @@ class Menu(tk.Tk):
         if action['kind']=='profile':
             try:command=profile_command(action['path'])
             except (OSError,ValueError) as error:
-                messagebox.showerror('Profil',str(error),parent=self);return
+                messagebox.showerror('Profile',str(error),parent=self);return
             self.run_transfer(command,action['name'],close_after=True)
         else:
             try:
                 subprocess.Popen(program_command(action['argv']),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
                                  stderr=subprocess.DEVNULL,start_new_session=True)
             except OSError as error:
-                messagebox.showerror('Pokretanje',str(error),parent=self);return
+                messagebox.showerror('Launch program',str(error),parent=self);return
             self.destroy()
 
     def setup_key(self):
@@ -379,12 +379,12 @@ class Menu(tk.Tk):
         path=CONFIG/'taster_menija.json'
         try:save_json(path,profile_payload({MENU_SLOT:MENU_ENTRY}))
         except OSError as error:
-            messagebox.showerror('Taster menija',str(error),parent=self);return
+            messagebox.showerror('Menu key',str(error),parent=self);return
         command=[sys.executable,str(HERE/'Feima_main.py'),str(path),'--ack-pause','0.1']
-        self.run_transfer(command,'Ctrl+Shift+F12 — pritisak desnog enkodera',close_after=False)
+        self.run_transfer(command,'Ctrl+Shift+F12 — right encoder push',close_after=False)
 
     def run_transfer(self,command,name,close_after):
-        self.busy=True;self.status.set('Primena: '+name+'… Ne pritiskaj makropad tokom prenosa.')
+        self.busy=True;self.status.set('Applying: '+name+'… Do not press macropad keys during the transfer.')
         for b in self.buttons+self.controls:b.configure(state='disabled')
         def work():
             lines=[]
@@ -409,11 +409,11 @@ class Menu(tk.Tk):
                     for b in self.controls:b.configure(state='normal')
                     self.rebuild()
                     if event[1]==0:
-                        self.status.set('Primena završena: '+event[2])
+                        self.status.set('Applied: '+event[2])
                         if event[3]:self.after(900,self.close)
                     else:
-                        self.status.set('Primena nije završena. Proveri poruku i USB dozvole.')
-                        messagebox.showerror('Primena prekinuta',event[4],parent=self)
+                        self.status.set('Apply failed. Check the message and USB permissions.')
+                        messagebox.showerror('Apply interrupted',event[4],parent=self)
         except queue.Empty:pass
         self.after(100,self.poll)
 
@@ -426,7 +426,7 @@ def main():
     with (CONFIG/'meni.lock').open('a') as lock:
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
-            print('Feima menu je već otvoren.');return 0
+            print('Feima menu is already open.');return 0
         try:Menu().mainloop()
         except (tk.TclError,RuntimeError) as error:
             print(str(error),file=sys.stderr);return 1

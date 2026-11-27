@@ -4,9 +4,13 @@ A local Linux configuration tool and profile launcher for a **12-key, two-encode
 
 Feima grew out of using a vendor-configurable macropad on Kubuntu. It provides a visual editor and a small menu for switching saved layouts without keeping a background service running.
 
-**Unofficial community project.** It is not a universal macropad driver and is not affiliated with the device vendor. The interface is currently in Serbian; this guide is in English. [Srpsko uputstvo](README.sr.md).
+**Unofficial community project.** It is not a universal macropad driver and is not affiliated with the device vendor. The application interface, command-line messages and this guide are in English. [Srpsko uputstvo](README.sr.md).
 
 ## Screenshots
+
+These screenshots were taken before the English translation and show the
+original Serbian interface. The GitHub edition now uses English labels.
+Saved custom menu names and user-selected profile filenames are preserved.
 
 ### Feima menu
 
@@ -117,9 +121,9 @@ On a fresh configuration, the menu offers the editor and the two example profile
 - **Up/Down** or the mouse wheel changes the selected entry.
 - **Enter** or a mouse click activates an entry.
 - **Esc** closes the menu when no transfer is running.
-- **+ Profil** adds a JSON profile. The file chooser starts in the application folder. Selecting a file here only adds it; activating its menu entry performs the USB write.
+- **+ Profile** adds a JSON profile. The file chooser starts in the application folder. Selecting a file here only adds it; activating its menu entry performs the USB write.
 - **+ Program** adds a command. Quote paths containing spaces. Commands are split into arguments, not run through a shell; pipes, `&&`, `$HOME` and `~` are not shell-expanded. Use explicit paths where needed.
-- **Uredi spisak** reorders, renames or removes entries. To change a stored program command, remove and add that entry again.
+- **Edit list** reorders, renames or removes entries. To change a stored program command, remove and add that entry again.
 
 The scrollbar is to the right of the illustration and scrolls only the list. List items do not overlap the character.
 
@@ -128,7 +132,7 @@ Profiles inside the application folder are now stored as relative paths in newly
 ### Open the menu with the macropad
 
 1. In KDE, create a global shortcut **Ctrl+Shift+F12** that launches `bash /absolute/path/to/Feima/Feima_meni.sh` (quote paths containing spaces).
-2. In Feima menu, click **Podesi taster menija**.
+2. In Feima menu, click **Set menu key**.
 3. That button writes **Ctrl+Shift+F12** to the **right encoder push button**. It does not open a shortcut settings dialog.
 4. Applying profiles through Feima menu preserves this reserved encoder action.
 
@@ -140,11 +144,11 @@ In Feima main:
 
 1. Select a key or encoder action.
 2. Choose a keyboard combination or media key.
-3. Click **Pripremi dodelu** to stage it locally.
+3. Click **Stage assignment** to stage it locally.
 4. Write the selected assignment or all staged assignments to the macropad.
 5. Save a profile for reuse.
 
-Loading a profile into the editor does not itself write to the device. For a complete loaded profile, stage it with **Pripremi ceo profil**, then write the prepared assignments.
+Loading a profile into the editor does not itself write to the device. For a complete loaded profile, stage it with **Stage entire profile**, then write the prepared assignments.
 
 | State | Meaning |
 | --- | --- |
@@ -183,6 +187,10 @@ python3 Feima_main.py numericka.json --keep-menu-key
 Do not press the macropad's keys or unplug it while a transfer is running. Interrupted writes can leave a partially changed layout; there is no automatic rollback. Host-side locking prevents concurrent Feima writers, not writes by unrelated vendor tools.
 
 ## Configuration and privacy
+
+The English edition preserves legacy filenames, configuration keys and serialized
+media-key identifiers so existing profiles remain compatible. Visible media
+labels are English. Existing user-created menu names are not translated.
 
 Settings remain at `$XDG_CONFIG_HOME/cyber-feima`, or `~/.config/cyber-feima` by default, for compatibility with existing installations. The name is historical and is not the application title.
 

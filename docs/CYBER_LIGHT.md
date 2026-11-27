@@ -1,16 +1,16 @@
-# cyber_light — svetlina monitora
+# cyber_light — monitor brightness
 
-Opcioni deo Feima celine, ranije nazvan **Cyber Svetlina**. Prikazuje procenat
-svetline u KDE sistemskoj kaseti, periodično očitava monitor i nudi komande
-„Svetlije”, „Tamnije” i „Pokreni pri prijavi”.
+An optional part of the Feima suite, originally named **Cyber Svetlina**.
+It shows monitor brightness in the KDE system tray, polls the actual value,
+and offers **Brighter**, **Dimmer**, **Read now** and **Start at login**.
 
-Program koristi `ddcutil` i DDC/CI kontrolu monitora. Monitor mora podržavati
-DDC/CI, a ta opcija mora biti uključena u njegovom meniju. Ovo nije kontrola
-RGB osvetljenja Feima tastature niti softversko zatamnjivanje slike.
+The application uses `ddcutil` and monitor DDC/CI control. The monitor must
+support DDC/CI, and that option must be enabled in its on-screen settings.
+This controls monitor brightness, independently of the macropad's RGB LEDs.
 
-## Instalacija i provera
+## Install and check access
 
-Za Kubuntu/Ubuntu:
+On Kubuntu/Ubuntu:
 
 ```bash
 sudo apt install python3-pyqt6 ddcutil
@@ -18,78 +18,67 @@ ddcutil detect
 ddcutil --display 1 getvcp 10 --terse
 ```
 
-Komande za očitavanje prvo treba da rade kao običan korisnik. Feimin
-`dozvole_usb.sh` dodeljuje pristup tastaturi, ne monitoru. Ako je pristup
-monitoru odbijen, pogledaj [ddcutil uputstvo za I2C dozvole](https://www.ddcutil.com/i2c_permissions/).
+The read commands must work as your ordinary user. Feima's `dozvole_usb.sh`
+grants access to the macropad, not the monitor. For monitor permission errors,
+see the [ddcutil I2C permissions guide](https://www.ddcutil.com/i2c_permissions/).
 
-Pokretanje iz foldera Feime:
+From the Feima directory:
 
 ```bash
 bash cyber_light.sh
 ```
 
-Primer za drugi monitor, očitavanje na tri sekunde i korak pet:
+To select another monitor, poll every three seconds and use a step of five:
 
 ```bash
 bash cyber_light.sh --display 2 --interval 3 --step 5
 ```
 
-Podrazumevano: monitor 1, interval 3 sekunde i korak 5. Broj monitora proveri
-komandom `ddcutil detect`. Korak je u jedinicama VCP vrednosti monitora;
-indikator prikazuje procenat iz odnosa trenutne i maksimalne vrednosti.
+Defaults: display 1, interval 3 seconds, step 5. Find the display number with
+`ddcutil detect`. A step uses the monitor's VCP units; the indicator calculates
+percentages from the current value and the monitor's maximum value.
 
-## Povezivanje sa Feiminim točkićem
+## Connect the Feima encoder
 
-`cyber_light` ne presreće tastere niti točkić globalno. U ovoj postavci Feima
-šalje dve kombinacije tastera, a KDE pokreće odgovarajuće komande.
+`cyber_light` does not intercept global keyboard or encoder events. In this
+setup, Feima sends two key combinations and KDE runs the corresponding commands.
 
-1. U Feima main izaberi dve slobodne kombinacije za dva smera enkodera,
-   pripremi ih, upiši i sačuvaj profil. Na primer Ctrl+Alt+8 i Ctrl+Alt+9,
-   ako nisu zauzete drugim prečicama. Ovo je primer, ne izmena priloženih profila.
-2. U KDE podešavanjima globalnih prečica dodeli tim kombinacijama sledeće komande:
+1. In Feima main, assign two unused key combinations to the two encoder
+   directions, stage them, write them and save your profile. For example,
+   Ctrl+Alt+8 and Ctrl+Alt+9, if available. These are examples; the bundled
+   profiles have not been changed.
+2. In KDE global shortcut settings, bind those combinations to these commands:
 
-| Smer / funkcija | Komanda za monitor 1 |
+| Function | Command for display 1 |
 | --- | --- |
-| Svetlije | `ddcutil --display 1 setvcp 10 + 5` |
-| Tamnije | `ddcutil --display 1 setvcp 10 - 5` |
+| Brighter | `ddcutil --display 1 setvcp 10 + 5` |
+| Dimmer | `ddcutil --display 1 setvcp 10 - 5` |
 
-Razmaci oko `+` i `-` su potrebni. Ove komande menjaju svetlinu i bez pokrenutog
-indikatora; indikator će pri sledećem očitavanju prikazati stvarnu vrednost.
-Opcija `--step` menja korak u meniju indikatora; za prečice korak promeni u
-samim komandama. Izaberi isti monitor u komandama i u indikatoru.
-Brzo ponavljanje prečica zavisi od brzine DDC/CI komunikacije monitora.
+Spaces around `+` and `-` are required. These commands work without the tray
+indicator running; the indicator displays the actual value at its next poll.
+The `--step` option affects the tray menu only: change the number in the
+shortcut commands to adjust their step. Select the same display in both places.
+Rapid shortcut repeats depend on the monitor's DDC/CI communication speed.
 
-## Automatsko pokretanje i selidba foldera
+## Autostart and moving the project
 
-U meniju indikatora uključi **Pokreni pri prijavi**. Program čuva apsolutnu
-putanju do svoje Python skripte i trenutne argumente u
-`~/.config/autostart/cyber-svetlina.desktop`, odnosno ispod
-`$XDG_CONFIG_HOME/autostart` kada je ta promenljiva podešena.
+Enable **Start at login** in the tray menu. The application stores its absolute
+Python script path and current arguments in
+`~/.config/autostart/cyber-svetlina.desktop`, or under
+`$XDG_CONFIG_HOME/autostart` when that variable is set.
 
-Posle premeštanja foldera, pokreni novu kopiju i ponovo uključi tu opciju da
-prepiše putanju. Ako stara kopija još radi, prvo izaberi **Ugasi indikator**.
-Postojeći naziv autostart datoteke, lock datoteke i naslov „Cyber Svetlina”
-zadržani su radi kompatibilnosti. Nemoj dodavati i drugu ručnu autostart stavku
-za isti program.
+After moving the project folder, launch the new copy and enable that option
+again to update the stored path. If the old copy is still running, use
+**Quit indicator** first. The legacy autostart filename and lock identifier
+remain unchanged for compatibility. Do not add a duplicate manual startup entry.
 
-Indikator ima sopstveni proces koji ostaje u sistemskoj kaseti. Feima main i
-Feima menu i dalje ne moraju stalno da rade. Jedan indikator može biti aktivan
-po korisničkoj sesiji; izbor drugog monitora zahteva gašenje postojeće kopije.
+The tray indicator has its own resident process. Feima main and Feima menu
+do not need to stay running. One indicator can run per user session; quit
+it before changing to another display.
 
-## English quick reference
+PyQt6/Qt and ddcutil have their own licenses; the Feima MIT license does not
+relicense those dependencies.
 
-Optional **PyQt6 + ddcutil** tray application for a DDC/CI-capable monitor.
-Install with `sudo apt install python3-pyqt6 ddcutil`, then run
-`bash cyber_light.sh --display 1 --interval 3 --step 5`.
-It does not listen to encoder events: assign two keyboard combinations in
-Feima and bind them in KDE to the relative `ddcutil` commands above.
-The tray polls the actual brightness, including changes made by those commands.
-Its “Pokreni pri prijavi” option manages the legacy `cyber-svetlina.desktop`
-autostart entry. Refresh that entry after moving the project directory.
-
-Dependencies have their own licenses; the project MIT license does not
-relicense PyQt6/Qt or ddcutil.
-
-References: [ddcutil relative changes](https://www.ddcutil.com/command_setvcp/),
+References: [relative changes](https://www.ddcutil.com/command_setvcp/),
 [display detection](https://www.ddcutil.com/commands/),
 [I2C permissions](https://www.ddcutil.com/i2c_permissions/).

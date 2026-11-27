@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Feima: dozvole samo za konfiguracioni HID interfejs.
+# Feima: grant access only to the configuration HID interface.
 script_path=$(readlink -f -- "${BASH_SOURCE[0]}") || exit 1
 
 if [[ ! -t 0 || ! -t 1 ]]; then
@@ -10,7 +10,7 @@ if [[ ! -t 0 || ! -t 1 ]]; then
         exec konsole --separate -e bash "$script_path" --novi-terminal
     fi
     if command -v kdialog >/dev/null 2>&1; then
-        kdialog --error 'Konsole nije pronađen. Pokreni ovu skriptu iz terminala.'
+        kdialog --error 'Konsole was not found. Run this script in a terminal.'
     fi
     exit 1
 fi
@@ -19,7 +19,7 @@ if [[ ${1:-} == --novi-terminal ]]; then
     zadrzi_prozor() {
         rezultat=$?
         trap - EXIT
-        printf '\nPritisni Enter da zatvoriš prozor... '
+        printf '\nPress Enter to close this window... '
         read -r _
         exit "$rezultat"
     }
@@ -27,16 +27,16 @@ if [[ ${1:-} == --novi-terminal ]]; then
 fi
 
 cd -- "$(dirname -- "$script_path")" || exit 1
-printf 'Feima — USB dozvole\n\n'
+printf 'Feima — USB permissions\n\n'
 if [[ ! -f feima_usb.py ]]; then
-    printf 'Greška: feima_usb.py mora biti u istom folderu kao ova skripta.\n' >&2
+    printf 'Error: feima_usb.py must be in the same folder as this script.\n' >&2
     exit 1
 fi
 device_path=$(python3 -c 'from feima_usb import find_device; print(find_device())') || exit 1
 sudo setfacl -m "u:$(id -un):rw" "$device_path" || exit 1
 if [[ -r "$device_path" && -w "$device_path" ]]; then
-    printf '%s — pristup OK; dozvola važi do isključivanja uređaja.\n' "$device_path"
+    printf '%s — access OK; permission lasts until the device is disconnected.\n' "$device_path"
 else
-    printf 'Pristup nije omogućen.\n' >&2
+    printf 'Access was not granted.\n' >&2
     exit 1
 fi

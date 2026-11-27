@@ -3,6 +3,10 @@
 Nezvanični Linux alat za testirani **F_K12 makropad: 12 tastera i dva enkodera**.
 [Detaljno uputstvo na engleskom](README.md).
 
+GitHub izdanje sada ima engleski interfejs. Ovo srpsko uputstvo ostaje kao
+dodatna pomoć. Slike prikazuju raniju srpsku verziju; tvoja lokalna instalacija
+ne menja se preuzimanjem ili objavljivanjem ove dopune.
+
 - **Feima menu**: svakodnevno biranje i brzo primenjivanje profila.
 - **Feima main**: izmena dodela, RGB podešavanja i čuvanje profila.
 - **dozvole_usb.sh**: privremene dozvole za odgovarajući USB interfejs.
@@ -58,7 +62,7 @@ prethodno dodeli dozvole ručno. Testiran je Kubuntu X11.
 ## Meni
 
 Strelice i točkić biraju stavku; Enter ili klik je aktivira. Esc zatvara meni
-kada prenos nije u toku. `+ Profil` dodaje JSON u spisak, a aktiviranje te
+kada prenos nije u toku. `+ Profile` dodaje JSON u spisak, a aktiviranje te
 stavke ga upisuje u tastaturu. `+ Program` dodaje komandu. Nema potrebe da
 Feimu postavljaš kao podrazumevanu aplikaciju za sve JSON fajlove.
 
@@ -66,7 +70,7 @@ Novi lokalni profili pamte se relativno u odnosu na folder programa. Profili
 van tog foldera ostaju apsolutne putanje. Ranije sačuvane stare putanje nisu
 automatski promenjene: posle selidbe ukloni i ponovo dodaj takve stavke.
 
-`Podesi taster menija` **upisuje Ctrl+Shift+F12 na pritisak desnog enkodera**.
+`Set menu key` **upisuje Ctrl+Shift+F12 na pritisak desnog enkodera**.
 U KDE zasebno napravi prečicu Ctrl+Shift+F12 koja pokreće `Feima_meni.sh`.
 Primer komande: `bash /apsolutna/putanja/Feima/Feima_meni.sh` (navodnici ako
 putanja sadrži razmake). Meni pri primeni profila čuva ovaj taster.

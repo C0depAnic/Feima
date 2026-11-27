@@ -20,7 +20,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, colorchooser
 
 from feima_usb import (Device as TransportDevice, KEY_LAYOUT, ENCODERS, ALLOWED_SLOTS,
-                       KEYS, MEDIA, RGB_EFFECTS, RGB_COLOR_EFFECTS, RGB_BRIGHTNESS_EFFECTS,
+                       KEYS, MEDIA, MEDIA_LABELS, MEDIA_CHOICES, RGB_EFFECTS, RGB_COLOR_EFFECTS, RGB_BRIGHTNESS_EFFECTS,
                        color_to_hsv, decode_rgb_block, validate_entry, label)
 
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home()/'.config'))) / 'cyber-feima'
@@ -45,7 +45,7 @@ class Device(TransportDevice):
         except BlockingIOError:
             self._usb_lock.close()
             self._usb_lock = None
-            raise RuntimeError('Drugi Feima main prenos je u toku. Sačekaj njegov završetak.') from None
+            raise RuntimeError('Another Feima transfer is running. Wait for it to finish.') from None
         try:
             return super().__enter__()
         except BaseException:
@@ -69,17 +69,17 @@ def request_usb_permission(log):
     """Run only the permission helper in a terminal; keep the GUI unprivileged."""
     script = Path(__file__).resolve().with_name('dozvole_usb.sh')
     if not script.is_file():
-        raise RuntimeError('Nedostaje dozvole_usb.sh u folderu programa.')
+        raise RuntimeError('dozvole_usb.sh is missing from the application folder.')
     terminal = shutil.which('konsole')
     if terminal is None:
-        raise RuntimeError('Konsole nije pronađen. Pokreni ručno: bash dozvole_usb.sh')
-    log('Nema USB dozvole. Otvaram terminal za dodelu dozvole; unesi sudo lozinku ako je zatražena.')
+        raise RuntimeError('Konsole was not found. Run manually: bash dozvole_usb.sh')
+    log('USB access denied. Opening the permission helper; enter your sudo password if requested.')
     result = subprocess.run(
         [terminal, '--separate', '--nofork', '-e', 'bash', str(script), '--automatski'],
         stdin=subprocess.DEVNULL, check=False)
     if result.returncode != 0:
-        raise RuntimeError('Dodela USB dozvole nije završena uspešno ili je terminal zatvoren. Pokušaj ponovo.')
-    log('Terminal za dozvole je završen. Ponovo proveravam USB pristup.')
+        raise RuntimeError('USB access was not granted or the terminal was closed. Please try again.')
+    log('Permission helper closed. Checking USB access again.')
 
 
 @contextmanager
@@ -93,7 +93,7 @@ def gui_device(log):
             try:
                 device = stack.enter_context(Device(log))
             except PermissionError:
-                raise RuntimeError('USB dozvola i dalje nedostaje. Prenos nije pokrenut; proveri izlaz skripte dozvole_usb.sh.') from None
+                raise RuntimeError('USB access is still denied. Transfer not started; check dozvole_usb.sh output.') from None
         yield device
 
 
@@ -101,19 +101,19 @@ def validate_rgb(rgb):
     if rgb is None:
         return None
     if not isinstance(rgb, dict) or set(rgb) - {'effect', 'brightness', 'color'}:
-        raise ValueError('Neispravna LED podešavanja profila.')
+        raise ValueError('Invalid profile LED settings.')
     effect = rgb.get('effect')
     if type(effect) is not int or not 0 <= effect < len(RGB_EFFECTS):
-        raise ValueError('Nepoznat LED efekat profila.')
+        raise ValueError('Unknown profile LED effect.')
     result = {'effect': effect}
     if 'brightness' in rgb:
         value = rgb['brightness']
         if effect not in RGB_BRIGHTNESS_EFFECTS or type(value) is not int or not 1 <= value <= 5:
-            raise ValueError('Jačina LED profila nije podržana (očekivano 1–5).')
+            raise ValueError('Unsupported profile LED brightness (expected 1–5).')
         result['brightness'] = value
     if 'color' in rgb:
         if effect not in RGB_COLOR_EFFECTS:
-            raise ValueError('Izabrani LED efekat ne podržava fiksnu boju.')
+            raise ValueError('The selected LED effect does not support a fixed color.')
         color_to_hsv(rgb['color'])
         result['color'] = rgb['color'].upper()
     return result
@@ -130,18 +130,18 @@ def profile_payload(entries, rgb=None):
 
 def parse_profile(data):
     if not isinstance(data, dict) or data.get('format') != 'cyber-feima' or data.get('version') != 1 or data.get('model') != 'F_K12':
-        raise ValueError('Ovo nije Feima main F_K12 profil verzije 1.')
+        raise ValueError('This is not a version 1 Feima main F_K12 profile.')
     validate_rgb(data.get('rgb'))
     entries = data.get('entries')
     if not isinstance(entries, dict) or len(entries) > len(ALLOWED_SLOTS):
-        raise ValueError('Neispravna lista dodela.')
+        raise ValueError('Invalid assignment list.')
     result = {}
     for k, v in entries.items():
         if not isinstance(k, str) or not k.isdecimal() or int(k) not in ALLOWED_SLOTS:
-            raise ValueError('Nepodržana pozicija u profilu.')
+            raise ValueError('Unsupported slot in the profile.')
         slot = int(k)
         if slot in result:
-            raise ValueError('Duplirana pozicija u profilu.')
+            raise ValueError('Duplicate slot in the profile.')
         result[slot] = validate_entry(v)
     return result
 
@@ -167,7 +167,7 @@ def read_write_state():
     data = json.loads(path.read_text(encoding='utf-8'))
     entries = parse_profile(data)
     if not isinstance(data.get('revision'), str) or type(data.get('in_progress')) is not bool:
-        raise ValueError('Neispravan zapis poslednjeg upisa.')
+        raise ValueError('Invalid last-write record.')
     return data, entries
 
 
@@ -216,7 +216,7 @@ def apply_rgb_descriptor(device, rgb):
     else:
         device.set_rgb(effect)
     if device.read_rgb() != effect:
-        raise RuntimeError('LED efekat nije potvrđen ponovnim čitanjem. Tasteri su možda već promenjeni.')
+        raise RuntimeError('LED effect readback did not match. Keys may already have changed.')
     return result
 
 
@@ -269,14 +269,14 @@ class App(tk.Tk):
         self.rgb_use_color = tk.BooleanVar(value=True)
         self.profile_rgb_enabled = tk.BooleanVar(value=False)
         self.rgb_color_controls = []
-        self.rgb_note = tk.StringVar(value="RGB još nije očitan iz uređaja.")
+        self.rgb_note = tk.StringVar(value="RGB settings have not been read from the device yet.")
         self.busy = False
         self.events = queue.Queue()
         self.modifiers = [tk.BooleanVar() for _ in range(4)]
         self.kind = tk.StringVar(value='key')
         self.key = tk.StringVar(value='F12')
-        self.selection_text = tk.StringVar(value='Izaberi taster ili radnju enkodera')
-        self.status = tk.StringVar(value='Spreman. Priključi F_K12 i klikni „Proveri USB”.')
+        self.selection_text = tk.StringVar(value='Select a key or encoder action')
+        self.status = tk.StringVar(value='Ready. Connect the F_K12 and click “Check USB”.')
         style = ttk.Style(self)
         style.theme_use('clam')
         style.configure('.', font=('DejaVu Sans', 10), background=PANEL, foreground=FG)
@@ -325,8 +325,8 @@ class App(tk.Tk):
             self.entries = copy.deepcopy(initial_entries)
             self.load_rgb_descriptor(initial_rgb)
             self.refresh()
-            self.status.set(f'Profil {Path(profile_path).name} je učitan u editor. Uređaj nije menjan.')
-            self.log('Profil: ' + str(profile_path))
+            self.status.set(f'Profile {Path(profile_path).name} loaded in the editor. The device was not changed.')
+            self.log('Profile: ' + str(profile_path))
         self.sync_write_state(merge=initial_entries is None)
         self.protocol('WM_DELETE_WINDOW', self.close)
         self.after(100, self.poll)
@@ -339,11 +339,11 @@ class App(tk.Tk):
         top.grid(row=0, column=0, sticky='ew')
         ttk.Label(top, text='Feima main', foreground=GOLD, font=('DejaVu Sans', 20, 'bold')).pack(side='left')
         ttk.Label(top, text=VERSION + '  ·  F_K12', foreground=MUTED).pack(side='left', padx=16)
-        self.connect_btn = ttk.Button(top, text='Proveri USB', command=self.check_usb)
+        self.connect_btn = ttk.Button(top, text='Check USB', command=self.check_usb)
         self.connect_btn.pack(side='right')
-        self.rgb_btn = ttk.Button(top, text='RGB osvetljenje…', command=self.open_rgb)
+        self.rgb_btn = ttk.Button(top, text='RGB lighting…', command=self.open_rgb)
         self.rgb_btn.pack(side='right', padx=8)
-        self.sync_btn = ttk.Button(top, text='Osveži prikaz', command=lambda: self.sync_write_state(force=True))
+        self.sync_btn = ttk.Button(top, text='Refresh view', command=lambda: self.sync_write_state(force=True))
         self.sync_btn.pack(side='right')
         ttk.Label(self, textvariable=self.status, wraplength=940,
                   foreground=CYAN).grid(row=1, column=0, sticky='ew', padx=20, pady=(0, 8))
@@ -369,7 +369,7 @@ class App(tk.Tk):
         self.bind_all('<MouseWheel>', wheel, add='+')
         main.columnconfigure(0, weight=1)
         main.columnconfigure(1, weight=1)
-        pad = ttk.LabelFrame(main, text='Tastatura — enkoderi dole', padding=12)
+        pad = ttk.LabelFrame(main, text='Macropad — encoders at the bottom', padding=12)
         pad.grid(row=0, column=0, sticky='nsew', padx=(0, 14))
         for col in range(3):
             pad.columnconfigure(col, weight=1)
@@ -377,8 +377,8 @@ class App(tk.Tk):
         for row, slots in enumerate(KEY_LAYOUT):
             for col, slot in enumerate(slots):
                 number += 1
-                self.names[slot] = f'Taster {number} — red {row+1}, kolona {col+1}'
-                btn = tk.Button(pad, text=f'{number}\nNedodeljeno', height=2,
+                self.names[slot] = f'Key {number} — row {row+1}, column {col+1}'
+                btn = tk.Button(pad, text=f'{number}\nUnassigned', height=2,
                                 width=12, wraplength=125, bg=PANEL, fg=FG,
                                 activebackground=ACCENT, activeforeground=GOLD,
                                 relief='flat', bd=2, highlightthickness=2,
@@ -389,12 +389,12 @@ class App(tk.Tk):
         enc = ttk.Frame(pad)
         enc.grid(row=4, column=0, columnspan=3, sticky='ew', pady=(14, 0))
         for col, (name, slots) in enumerate(ENCODERS.items()):
-            box = ttk.LabelFrame(enc, text=name + ' · probno', padding=6)
+            box = ttk.LabelFrame(enc, text=name + ' · experimental', padding=6)
             box.grid(row=0, column=col, sticky='nsew', padx=4)
             enc.columnconfigure(col, weight=1)
-            for r, (action, slot) in enumerate(zip(('Ulevo ↶', 'Klik', 'Udesno ↷'), slots)):
+            for r, (action, slot) in enumerate(zip(('Left ↶', 'Push', 'Right ↷'), slots)):
                 self.names[slot] = f'{name}: {action}'
-                btn = tk.Button(box, text=action + '\nNedodeljeno', width=20,
+                btn = tk.Button(box, text=action + '\nUnassigned', width=20,
                                 bg=PANEL, fg=FG, activebackground=ACCENT,
                                 activeforeground=GOLD, relief='flat', bd=2,
                                 highlightthickness=2, highlightbackground=PANEL,
@@ -402,16 +402,16 @@ class App(tk.Tk):
                 btn.grid(row=r, column=0, sticky='ew', pady=3)
                 box.columnconfigure(0, weight=1)
                 self.buttons[slot] = (btn, action)
-        editor = ttk.LabelFrame(main, text='Dodela', padding=15)
+        editor = ttk.LabelFrame(main, text='Assignment', padding=15)
         editor.grid(row=0, column=1, sticky='nsew')
         editor.columnconfigure(0, weight=1)
         ttk.Label(editor, textvariable=self.selection_text, wraplength=390,
                   font=('DejaVu Sans', 11, 'bold')).grid(row=0, column=0, sticky='w', pady=(0, 18))
         types = ttk.Frame(editor)
         types.grid(row=1, column=0, sticky='w')
-        ttk.Radiobutton(types, text='Taster / kombinacija', variable=self.kind,
+        ttk.Radiobutton(types, text='Key / shortcut', variable=self.kind,
                         value='key', command=self.update_kind).pack(anchor='w')
-        ttk.Radiobutton(types, text='Multimedija', variable=self.kind, value='media',
+        ttk.Radiobutton(types, text='Media key', variable=self.kind, value='media',
                         command=self.update_kind).pack(anchor='w', pady=(6, 12))
         self.combo = ttk.Combobox(editor, textvariable=self.key, values=list(KEYS), state='readonly')
         self.combo.grid(row=2, column=0, sticky='ew', pady=4)
@@ -422,38 +422,38 @@ class App(tk.Tk):
             cb = ttk.Checkbutton(mods, text=name, variable=value)
             cb.pack(side='left', padx=(0, 8))
             self.checks.append(cb)
-        ttk.Button(editor, text='Pripremi dodelu', command=self.prepare).grid(row=4, column=0, sticky='ew', pady=5)
-        self.write_one = ttk.Button(editor, text='Upiši izabranu stavku u tastaturu', command=self.write_selected)
+        ttk.Button(editor, text='Stage assignment', command=self.prepare).grid(row=4, column=0, sticky='ew', pady=5)
+        self.write_one = ttk.Button(editor, text='Write selected assignment to device', command=self.write_selected)
         self.write_one.grid(row=5, column=0, sticky='ew', pady=5)
-        self.write_pending = ttk.Button(editor, text='Upiši sve pripremljene stavke', command=self.write_all)
+        self.write_pending = ttk.Button(editor, text='Write all staged assignments', command=self.write_all)
         self.write_pending.grid(row=6, column=0, sticky='ew', pady=5)
-        ttk.Label(editor, text='Prikaz ne čita mapu iz tastature.',
+        ttk.Label(editor, text='This view does not read the device keymap.',
                   foreground=MUTED, wraplength=390).grid(row=8, column=0, sticky='w', pady=(0, 12))
         profiles = ttk.Frame(editor)
         profiles.grid(row=9, column=0, sticky='ew')
-        self.save_profile_btn = ttk.Menubutton(profiles, text='Sačuvaj profil ▾')
+        self.save_profile_btn = ttk.Menubutton(profiles, text='Save profile ▾')
         save_menu = tk.Menu(self.save_profile_btn, tearoff=False, bg=PANEL, fg=FG,
                             activebackground=ACCENT, activeforeground=GOLD)
-        save_menu.add_command(label='Sve lokalne dodele…', command=self.export_profile)
-        save_menu.add_command(label='Samo pripremljene stavke…',
+        save_menu.add_command(label='All local assignments…', command=self.export_profile)
+        save_menu.add_command(label='Staged assignments only…',
                               command=lambda: self.export_profile(prepared_only=True))
         self.save_profile_btn.configure(menu=save_menu)
         self.save_profile_btn.pack(side='left', padx=(0, 6))
-        self.import_btn = ttk.Button(profiles, text='Učitaj profil…', command=self.import_profile)
+        self.import_btn = ttk.Button(profiles, text='Load profile…', command=self.import_profile)
         self.import_btn.pack(side='left')
-        ttk.Label(editor, text='Učitavanje profila daje tirkizne stavke. '
-                  'Za ceo profil prvo klikni „Pripremi ceo profil”.', foreground=MUTED,
+        ttk.Label(editor, text='Loaded profile assignments are turquoise. '
+                  'To stage the full profile, click “Stage entire profile” first.', foreground=MUTED,
                   wraplength=390).grid(row=10, column=0, sticky='w', pady=10)
-        self.prepare_all_btn = ttk.Button(editor, text='Pripremi ceo profil', command=self.prepare_all)
+        self.prepare_all_btn = ttk.Button(editor, text='Stage entire profile', command=self.prepare_all)
         self.prepare_all_btn.grid(row=11, column=0, sticky='ew', pady=(0, 4))
-        ttk.Checkbutton(editor, text='LED uz profil (podešavanja u RGB…)',
+        ttk.Checkbutton(editor, text='Include LED settings (configure in RGB…)',
                         variable=self.profile_rgb_enabled, command=self.remember).grid(
                             row=12, column=0, sticky='w', pady=(2, 4))
         bottom = ttk.Frame(self, padding=(18, 12))
         bottom.grid(row=3, column=0, sticky='nsew')
         bottom.columnconfigure(0, weight=1)
         bottom.rowconfigure(1, weight=1)
-        ttk.Label(bottom, text='Zapis komunikacije').grid(row=0, column=0, sticky='w')
+        ttk.Label(bottom, text='Communication log').grid(row=0, column=0, sticky='w')
         self.logbox = tk.Text(bottom, height=6, bg=PANEL, fg=FG, insertbackground=FG, selectbackground=ACCENT, selectforeground=FG,
                               font=('DejaVu Sans Mono', 9), wrap='word', state='disabled')
         self.logbox.grid(row=1, column=0, sticky='nsew', pady=(5, 0))
@@ -476,9 +476,9 @@ class App(tk.Tk):
                 marked = data.get('prepared_slots', [])
                 if isinstance(marked, list):
                     self.prepared = {s for s in marked if type(s) is int and s in self.entries}
-                self.log('Učitane lokalne dodele. Ništa nije automatski upisano u uređaj.')
+                self.log('Local assignments loaded. Nothing was automatically written to the device.')
         except (OSError, ValueError) as error:
-            self.log('Lokalni profil nije učitan: ' + str(error))
+            self.log('Could not load local profile: ' + str(error))
         self.refresh()
 
     def remember(self):
@@ -487,9 +487,9 @@ class App(tk.Tk):
             payload['prepared_slots'] = sorted(self.prepared)
             save_json(AUTOSAVE, payload)
         except OSError as error:
-            self.log('Ne mogu sačuvati lokalni plan: ' + str(error))
+            self.log('Could not save local assignments: ' + str(error))
         except (ValueError, tk.TclError) as error:
-            self.log('Lokalni plan nije sačuvan — proveri LED podešavanja: ' + str(error))
+            self.log('Local assignments not saved — check LED settings: ' + str(error))
 
     def load_rgb_descriptor(self, rgb):
         rgb = validate_rgb(rgb)
@@ -501,7 +501,7 @@ class App(tk.Tk):
             self.rgb_use_color.set('color' in rgb)
             if 'color' in rgb:
                 self.rgb_color.set(rgb['color'])
-            self.rgb_note.set('LED podešavanja učitana iz profila; još nisu poslata u tastaturu.')
+            self.rgb_note.set('LED settings loaded from profile; not yet sent to the device.')
             self.update_swatch()
             self.update_rgb_controls()
 
@@ -524,14 +524,14 @@ class App(tk.Tk):
         entry = self.entries.get(slot, {'kind': 'key', 'key': 'F12', 'mods': 0})
         self.kind.set(entry['kind'])
         self.update_kind()
-        self.key.set(entry['key'])
+        self.key.set(MEDIA_LABELS.get(entry['key'], entry['key']) if entry['kind'] == 'media' else entry['key'])
         for bit, variable in zip((1, 2, 4, 8), self.modifiers):
             variable.set(bool(entry['mods'] & bit))
         self.refresh()
 
     def update_kind(self):
         media = self.kind.get() == 'media'
-        values = list(MEDIA if media else KEYS)
+        values = list(MEDIA_CHOICES if media else KEYS)
         self.combo.configure(values=values)
         if self.key.get() not in values:
             self.key.set(values[0])
@@ -541,24 +541,25 @@ class App(tk.Tk):
                 variable.set(False)
 
     def edited_entry(self):
-        return validate_entry({'kind': self.kind.get(), 'key': self.key.get(),
+        key = MEDIA_CHOICES.get(self.key.get(), self.key.get()) if self.kind.get() == 'media' else self.key.get()
+        return validate_entry({'kind': self.kind.get(), 'key': key,
                                'mods': sum(bit for bit, v in zip((1, 2, 4, 8), self.modifiers) if v.get())})
 
     def prepare(self):
         if self.busy:
             return
         if self.selected is None:
-            messagebox.showinfo('Izbor', 'Prvo izaberi taster ili radnju enkodera.')
+            messagebox.showinfo('Selection', 'Select a key or encoder action first.')
             return
         try:
             entry = self.edited_entry()
         except ValueError as error:
-            messagebox.showerror('Dodela', str(error))
+            messagebox.showerror('Assignment', str(error))
             return
         self.entries[self.selected] = entry
         self.prepared.add(self.selected)
         self.remember()
-        self.status.set('Pripremljeno: ' + self.names[self.selected] + ' → ' + label(entry))
+        self.status.set('Staged: ' + self.names[self.selected] + ' → ' + label(entry))
         self.refresh()
 
     def prepare_all(self):
@@ -566,7 +567,7 @@ class App(tk.Tk):
             return
         self.prepared.update(self.entries)
         self.remember()
-        self.status.set(f'Pripremljeno {len(self.prepared)} stavki. Još ništa nije upisano.')
+        self.status.set(f'Staged {len(self.prepared)} assignments. Nothing written yet.')
         self.refresh()
 
     def sync_write_state(self, merge=True, force=False):
@@ -576,7 +577,7 @@ class App(tk.Tk):
             result = read_write_state()
         except (OSError, ValueError) as error:
             if not self.state_error_reported:
-                self.log('Zapis poslednjeg upisa nije učitan: ' + str(error))
+                self.log('Could not load last-write record: ' + str(error))
                 self.state_error_reported = True
             return
         self.state_error_reported = False
@@ -606,14 +607,14 @@ class App(tk.Tk):
                 if self.selected is not None and not editing:
                     self.select_slot(self.selected)
         if state['in_progress']:
-            text = f"USB upis u toku: {state.get('written', 0)}/{state.get('total', '?')}."
+            text = f"USB write in progress: {state.get('written', 0)}/{state.get('total', '?')}."
         else:
             source = Path(str(state.get('source', ''))).name
-            text = ('Prenos prekinut; zeleno označava samo poznate potvrđene dodele. '
-                    if state.get('failed') else 'Poslednji potvrđeni upis: ' + source + '. ')
-            text += 'Ovo je zapis programa, ne očitavanje mape iz tastature.'
+            text = ('Transfer interrupted; green marks only known acknowledged assignments. '
+                    if state.get('failed') else 'Last acknowledged write: ' + source + '. ')
+            text += 'This is the application record, not a keymap read from the device.'
             if self.prepared:
-                text += f' Sačuvano {len(self.prepared)} pripremljenih stavki.'
+                text += f' Saved {len(self.prepared)} staged assignments.'
         self.status.set(text)
         self.refresh()
 
@@ -641,12 +642,12 @@ class App(tk.Tk):
         if self.busy:
             return
         if self.selected is None:
-            messagebox.showinfo('Izbor', 'Prvo izaberi taster ili radnju enkodera.')
+            messagebox.showinfo('Selection', 'Select a key or encoder action first.')
             return
         try:
             entry = self.edited_entry()
         except ValueError as error:
-            messagebox.showerror('Dodela', str(error))
+            messagebox.showerror('Assignment', str(error))
             return
         self.entries[self.selected] = entry
         self.remember()
@@ -660,10 +661,10 @@ class App(tk.Tk):
         try:
             rgb = self.profile_rgb_descriptor()
         except (ValueError, tk.TclError) as error:
-            messagebox.showerror('LED profila', str(error), parent=self)
+            messagebox.showerror('Profile LED settings', str(error), parent=self)
             return
         if not pending and rgb is None:
-            messagebox.showinfo('Dodele', 'Nema pripremljenih stavki za upis.')
+            messagebox.showinfo('Assignments', 'No staged assignments to write.')
             return
         self.start_job(pending, rgb=('profile', rgb) if rgb is not None else None)
 
@@ -671,7 +672,7 @@ class App(tk.Tk):
         if self.busy:
             return
         self.busy = True
-        self.status.set('RGB komunikacija…' if rgb else 'Proveravam USB…' if not jobs else f'Upisujem {len(jobs)} stavki…')
+        self.status.set('Communicating with RGB controller…' if rgb else 'Checking USB…' if not jobs else f'Writing {len(jobs)} assignments…')
         for slot, _ in jobs:
             self.confirmed.pop(slot, None)
         self.refresh()
@@ -700,10 +701,10 @@ class App(tk.Tk):
                     self.events.put(('done', len(jobs)))
             except Exception as error:
                 if isinstance(error, PermissionError):
-                    message = 'Nema USB dozvole. U terminalu pokreni: bash dozvole_usb.sh'
+                    message = 'USB access denied. Run in a terminal: bash dozvole_usb.sh'
                 else:
                     message = str(error)
-                record('PREKID: ' + message)
+                record('INTERRUPTED: ' + message)
                 self.events.put(('error', message))
             finally:
                 try:
@@ -712,7 +713,7 @@ class App(tk.Tk):
                     folder.mkdir(parents=True, exist_ok=True)
                     (folder/name).write_text('\n'.join(records)+'\n', encoding='utf-8')
                 except OSError as error:
-                    self.events.put(('log', 'Zapis na disk nije sačuvan: '+str(error)))
+                    self.events.put(('log', 'Could not save write record: '+str(error)))
         threading.Thread(target=work, daemon=True).start()
 
     def poll(self):
@@ -728,8 +729,8 @@ class App(tk.Tk):
                     self.refresh()
                 elif event[0] == 'done':
                     self.busy = False
-                    self.status.set('USB komunikacija radi — model F_K12.' if event[1] == 0 else
-                                    f'Uređaj potvrdio {event[1]} upisa. Proveri dejstvo fizičkim tasterima.')
+                    self.status.set('USB communication works — model F_K12.' if event[1] == 0 else
+                                    f'Device acknowledged {event[1]} writes. Check the result using the physical keys.')
                     self.refresh()
                 elif event[0] == 'rgb_state':
                     self.busy = False
@@ -740,7 +741,7 @@ class App(tk.Tk):
                         self.rgb_use_color.set(event[3]['fixed_color'])
                         self.update_swatch()
                     self.update_rgb_controls()
-                    text = ('Očitano: ' if event[1] == 'read' else 'Parametri upisani i očitani; proveri svetla: ') + RGB_EFFECTS[event[2]]
+                    text = ('Read: ' if event[1] == 'read' else 'Parameters written and read back; check the lights: ') + RGB_EFFECTS[event[2]]
                     self.rgb_note.set(text)
                     self.status.set(text)
                     self.refresh()
@@ -748,15 +749,15 @@ class App(tk.Tk):
                     self.busy = False
                     self.rgb_choice.set(RGB_EFFECTS[event[2]])
                     self.update_rgb_controls()
-                    text = ('Očitano: ' if event[1] == 'read' else 'Komanda potvrđena; proveri svetla: ') + RGB_EFFECTS[event[2]]
+                    text = ('Read: ' if event[1] == 'read' else 'Command acknowledged; check the lights: ') + RGB_EFFECTS[event[2]]
                     self.rgb_note.set(text)
                     self.status.set(text)
                     self.refresh()
                 elif event[0] == 'error':
                     self.busy = False
-                    self.status.set('Prekinuto: '+event[1])
+                    self.status.set('Interrupted: '+event[1])
                     self.refresh()
-                    messagebox.showerror('USB komunikacija', event[1])
+                    messagebox.showerror('USB communication', event[1])
         except queue.Empty:
             pass
         if time.monotonic() >= self.next_state_check:
@@ -770,16 +771,16 @@ class App(tk.Tk):
             return
         window = tk.Toplevel(self)
         self.rgb_window = window
-        window.title('Feima main — boja i jačina ' + VERSION)
+        window.title('Feima main — color and brightness ' + VERSION)
         window.configure(bg=BG)
         window.resizable(False, False)
         content = ttk.Frame(window, padding=20)
         content.pack(fill='both', expand=True)
-        ttk.Label(content, text='RGB osvetljenje', foreground=GOLD, font=('DejaVu Sans', 16, 'bold')).pack(anchor='w')
-        ttk.Label(content, text='Efekat, boja i pet nivoa jačine', foreground=MUTED).pack(anchor='w', pady=(4, 14))
+        ttk.Label(content, text='RGB lighting', foreground=GOLD, font=('DejaVu Sans', 16, 'bold')).pack(anchor='w')
+        ttk.Label(content, text='Effect, color and five brightness levels', foreground=MUTED).pack(anchor='w', pady=(4, 14))
         self.rgb_combo = ttk.Combobox(
             content,
-            values=tuple(name for name in RGB_EFFECTS if name != 'Muzika'),
+            values=tuple(name for name in RGB_EFFECTS if name != 'Music'),
             textvariable=self.rgb_choice,
                                      state='readonly', width=42)
         self.rgb_combo.pack(fill='x', pady=4)
@@ -788,21 +789,21 @@ class App(tk.Tk):
         buttons = ttk.Frame(content)
         buttons.pack(fill='x', pady=10)
         for title, action in (
-                ('Očitaj iz tastature', lambda: self.start_job([], rgb=('read', None))),
-                ('Samo promeni efekat', self.apply_rgb),
-                ('Ugasi RGB', lambda: self.start_job([], rgb=('write', 6)))):
+                ('Read from device', lambda: self.start_job([], rgb=('read', None))),
+                ('Change effect only', self.apply_rgb),
+                ('Turn RGB off', lambda: self.start_job([], rgb=('write', 6)))):
             button = ttk.Button(buttons, text=title, command=action)
             button.pack(side='left', padx=(0, 6))
             self.rgb_widgets.append(button)
-        settings = ttk.LabelFrame(content, text='Boja i jačina izabranog efekta', padding=12)
+        settings = ttk.LabelFrame(content, text='Color and brightness of selected effect', padding=12)
         settings.pack(fill='x', pady=8)
         self.rgb_scale = tk.Scale(settings, from_=1, to=5, resolution=1,
                                   orient='horizontal', variable=self.rgb_brightness,
-                                  label='Jačina svetla: 1–5', bg=BG, fg=FG,
+                                  label='Brightness: 1–5', bg=BG, fg=FG,
                                   troughcolor=PANEL, highlightthickness=0,
                                   activebackground=ACCENT)
         self.rgb_scale.pack(fill='x', pady=(0, 12))
-        self.rgb_color_check = ttk.Checkbutton(settings, text='Primeni izabranu boju',
+        self.rgb_color_check = ttk.Checkbutton(settings, text='Apply selected color',
                                               variable=self.rgb_use_color,
                                               command=self.update_rgb_controls)
         self.rgb_color_check.pack(anchor='w')
@@ -820,15 +821,15 @@ class App(tk.Tk):
             highlightcolor=CYAN)
         self.rgb_hex_entry.pack(side='left', padx=(0, 8))
         self.rgb_hex_entry.bind('<FocusOut>', lambda event: self.update_swatch())
-        self.rgb_pick_btn = ttk.Button(colors, text='Izaberi boju…', command=self.choose_rgb_color)
+        self.rgb_pick_btn = ttk.Button(colors, text='Choose color…', command=self.choose_rgb_color)
         self.rgb_pick_btn.pack(side='left')
-        self.rgb_apply_settings = ttk.Button(settings, text='Primeni boju i jačinu', command=self.apply_rgb_settings)
+        self.rgb_apply_settings = ttk.Button(settings, text='Apply color and brightness', command=self.apply_rgb_settings)
         self.rgb_apply_settings.pack(fill='x', pady=(4, 0))
         self.rgb_note_label = ttk.Label(content, textvariable=self.rgb_note, foreground=CYAN, wraplength=560)
         self.rgb_note_label.pack(anchor='w', pady=8)
-        ttk.Label(content, text='Boju možeš uneti i kao HEX kod glavne tastature. '
-                  'Izabrane vrednosti šalju se tek klikom na Primeni. '
-                  'Promena boja podržava jačinu, a Muzika i Ugašeno zadržavaju svoje parametre.',
+        ttk.Label(content, text='You can also type a HEX color using your main keyboard. '
+                  'Values are sent only when you click Apply. '
+                  'Color cycle supports brightness; Music and Off retain their own parameters.',
                   foreground=MUTED, wraplength=560).pack(anchor='w', pady=8)
         self.refresh()
 
@@ -859,7 +860,7 @@ class App(tk.Tk):
             initial = self.rgb_color.get()
         except ValueError:
             initial = '#00CC66'
-        _, color = colorchooser.askcolor(color=initial, parent=self.rgb_window, title='Boja tastature')
+        _, color = colorchooser.askcolor(color=initial, parent=self.rgb_window, title='Macropad color')
         if color:
             self.rgb_color.set(color.upper())
             self.rgb_use_color.set(True)
@@ -882,7 +883,7 @@ class App(tk.Tk):
             if color is not None:
                 color_to_hsv(color)
         except (ValueError, tk.TclError) as error:
-            messagebox.showerror('RGB podešavanja', str(error), parent=self.rgb_window)
+            messagebox.showerror('RGB settings', str(error), parent=self.rgb_window)
             return
         self.update_swatch()
         self.start_job([], rgb=('configure', effect, brightness, color))
@@ -897,46 +898,46 @@ class App(tk.Tk):
         try:
             rgb = self.profile_rgb_descriptor()
         except (ValueError, tk.TclError) as error:
-            messagebox.showerror('LED profila', str(error), parent=self)
+            messagebox.showerror('Profile LED settings', str(error), parent=self)
             return
         if prepared_only and not entries and rgb is None:
-            messagebox.showinfo('Profil', 'Nema pripremljenih stavki.\n'
-                                'Klikni „Pripremi dodelu” za tastere koje želiš u profilu.\n'
-                                'Narandžaste stavke sačuvaj pre njihovog upisa.', parent=self)
+            messagebox.showinfo('Profile', 'No staged assignments.\n'
+                                'Click “Stage assignment” for the keys you want in this profile.\n'
+                                'Save orange assignments before writing them to the device.', parent=self)
             return
-        title = 'Sačuvaj samo pripremljene stavke' if prepared_only else 'Sačuvaj sve lokalne dodele'
+        title = 'Save staged assignments only' if prepared_only else 'Save all local assignments'
         path = filedialog.asksaveasfilename(parent=self, title=title,
-                                          defaultextension='.json', filetypes=[('Feima main profil', '*.json')])
+                                          defaultextension='.json', filetypes=[('Feima main profile', '*.json')])
         if path:
             try:
                 save_json(Path(path), profile_payload(entries, rgb))
-                self.log(f'Sačuvan profil: {Path(path).name} — {len(entries)} stavki; '
-                         f'LED: {"da" if rgb is not None else "ne"}. Tastatura nije menjana.')
+                self.log(f'Profile saved: {Path(path).name} — {len(entries)} assignments; '
+                         f'LED: {"yes" if rgb is not None else "no"}. The macropad was not changed.')
             except (OSError, ValueError) as error:
-                messagebox.showerror('Profil', str(error))
+                messagebox.showerror('Profile', str(error))
 
     def import_profile(self):
         if self.busy:
             return
-        path = filedialog.askopenfilename(parent=self, filetypes=[('Feima main profil', '*.json')])
+        path = filedialog.askopenfilename(parent=self, filetypes=[('Feima main profile', '*.json')])
         if path:
             try:
                 _, entries, rgb = load_profile_document(path)
             except (OSError, ValueError) as error:
-                messagebox.showerror('Profil', str(error))
+                messagebox.showerror('Profile', str(error))
                 return
             self.entries = entries
             self.load_rgb_descriptor(rgb)
             self.prepared.clear()
             self.selected = None
-            self.selection_text.set('Izaberi taster ili radnju enkodera')
+            self.selection_text.set('Select a key or encoder action')
             self.remember()
             self.refresh()
-            self.status.set('Profil je učitan u editor. Uređaj nije menjan.')
+            self.status.set('Profile loaded in the editor. The device was not changed.')
 
     def close(self):
         if self.busy:
-            messagebox.showinfo('USB komunikacija', 'Sačekaj završetak prenosa pre zatvaranja.')
+            messagebox.showinfo('USB communication', 'Wait for the transfer to finish before closing.')
             return
         self.remember()
         self.destroy()
@@ -946,7 +947,7 @@ def no_duplicate_keys(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
-            raise ValueError('Dupliran JSON ključ: ' + key)
+            raise ValueError('Duplicate JSON key: ' + key)
         result[key] = value
     return result
 
@@ -974,7 +975,7 @@ def apply_profile(path, entries, ack_pause=1.0, rgb=None):
     entries = parse_profile(profile_payload(entries))
     rgb = validate_rgb(rgb)
     if not entries and rgb is None:
-        print('Profil je prazan. Ništa nije upisano.', file=sys.stderr)
+        print('The profile is empty. Nothing was written.', file=sys.stderr)
         return 2
     records = CONFIG / 'logs'
     try:
@@ -982,7 +983,7 @@ def apply_profile(path, entries, ack_pause=1.0, rgb=None):
         logpath = records / (datetime.now().strftime('%Y%m%d_%H%M%S_%f') + '_cli.log')
         logfile = logpath.open('x', encoding='utf-8')
     except OSError as error:
-        print('Ne mogu otvoriti zapis komunikacije; ništa nije upisano: ' + str(error), file=sys.stderr)
+        print('Cannot open the communication log; nothing was written: ' + str(error), file=sys.stderr)
         return 1
     written = 0
     start = time.monotonic()
@@ -992,60 +993,60 @@ def apply_profile(path, entries, ack_pause=1.0, rgb=None):
             logfile.flush()
             if not text.startswith(('TX ', 'RX ')):
                 print(text, flush=True)
-        record(f'Feima main {VERSION} — primena profila: {path}')
-        record(f'Stavki: {len(entries)}; pauza posle potvrde: {ack_pause:g} s.')
+        record(f'Feima main {VERSION} — applying profile: {path}')
+        record(f'Assignments: {len(entries)}; post-ack delay: {ack_pause:g} s.')
         if rgb is not None:
-            record('LED će se primeniti posle uspešnog upisa svih navedenih tastera.')
+            record('LED settings will be applied after all listed keys are written successfully.')
         if ack_pause < 1:
-            record('PROBNI BRŽI PRENOS: kraća pauza još nije potvrđena na uređaju.')
-        record('Ne pritiskaj tastere i ne isključuj tastaturu dok prenos traje.')
-        record('Zapis: ' + str(logpath))
+            record('EXPERIMENTAL FAST TRANSFER: the shorter delay has not been verified on this device.')
+        record('Do not press keys or unplug the macropad during a transfer.')
+        record('Log: ' + str(logpath))
         try:
             with Device(record, ack_pause=ack_pause) as device:
                 def on_written(slot, entry):
                     nonlocal written
                     written += 1
-                    record(f'Potvrđeno {written}/{len(entries)} stavki.')
+                    record(f'Acknowledged {written}/{len(entries)} assignments.')
                 transfer_entries(device, sorted(entries.items()), str(path), on_written, rgb=rgb)
         except KeyboardInterrupt:
-            record(f'PREKINUTO: potvrđeno {written}/{len(entries)} stavki. '
-                   'Poslednja stavka može biti delimično upisana; nema automatskog vraćanja.')
+            record(f'INTERRUPTED: acknowledged {written}/{len(entries)} assignments. '
+                   'The last assignment may be partially written; there is no automatic rollback.')
             return 130
         except Exception as error:
-            message = ('Nema USB dozvole. Pokreni: bash dozvole_usb.sh' if isinstance(error, PermissionError)
+            message = ('USB access denied. Run: bash dozvole_usb.sh' if isinstance(error, PermissionError)
                        else str(error))
-            record(f'GREŠKA: {message}')
-            record(f'Potvrđeno {written}/{len(entries)} stavki. Prenos je zaustavljen; '
-                   'nepotvrđena stavka može biti delimično upisana. Nema automatskog vraćanja.')
+            record(f'ERROR: {message}')
+            record(f'Acknowledged {written}/{len(entries)} assignments. Transfer stopped; '
+                   'the unacknowledged assignment may be partially written. There is no automatic rollback.')
             return 1
-        record(f'GOTOVO: uređaj potvrdio {written} upisa za {time.monotonic()-start:.1f} s. '
-               'Program završava rad. Fizičko dejstvo proveri tasterima.')
+        record(f'DONE: device acknowledged {written} writes in {time.monotonic()-start:.1f} s. '
+               'Exiting. Check the result using the physical keys.')
     return 0
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description=f'Feima main {VERSION}: bez argumenta otvara editor; JSON argument primenjuje profil i izlazi.')
-    parser.add_argument('profile', nargs='?', help='Feima main JSON profil')
+        description=f'Feima main {VERSION}: opens the editor without arguments; a JSON argument applies a profile and exits.')
+    parser.add_argument('profile', nargs='?', help='Feima main JSON profile')
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--apply', action='store_true', help='Primeni profil i izađi (podrazumevano uz JSON)')
-    mode.add_argument('--edit', action='store_true', help='Samo učitaj profil u editor, bez USB upisa')
-    mode.add_argument('--dry-run', action='store_true', help='Proveri i prikaži profil, bez prozora i USB pristupa')
-    parser.add_argument('--exit', action='store_true', help='Kompatibilni dodatak uz primenu; već se automatski izlazi')
-    parser.add_argument('--ack-pause', type=float, default=1.0, metavar='SEKUNDE',
-                        help='Probna pauza posle USB potvrde (0.1–2; stabilno podrazumevano: 1)')
+    mode.add_argument('--apply', action='store_true', help='Apply the profile and exit (default with a JSON argument)')
+    mode.add_argument('--edit', action='store_true', help='Load the profile in the editor without writing to USB')
+    mode.add_argument('--dry-run', action='store_true', help='Validate and display the profile without a window or USB access')
+    parser.add_argument('--exit', action='store_true', help='Compatibility option for apply mode; exit is already automatic')
+    parser.add_argument('--ack-pause', type=float, default=1.0, metavar='SECONDS',
+                        help='Experimental post-ack delay (0.1–2 seconds; stable default: 1)')
     parser.add_argument('--version', action='version', version=VERSION)
     parser.add_argument('--keep-menu-key', action='store_true',
-                        help='Ne menjaj pritisak desnog enkodera (za Feima menu)')
+                        help='Preserve the right encoder push action (for Feima menu)')
     args = parser.parse_args(argv)
     if not math.isfinite(args.ack_pause) or not 0.1 <= args.ack_pause <= 2:
-        parser.error('--ack-pause mora biti između 0.1 i 2 sekunde.')
+        parser.error('--ack-pause must be between 0.1 and 2 seconds.')
     if not args.profile and (args.apply or args.edit or args.dry_run or args.exit or args.keep_menu_key or args.ack_pause != 1):
-        parser.error('Za ovu opciju navedi JSON profil.')
+        parser.error('This option requires a JSON profile.')
     if args.exit and (args.edit or args.dry_run):
-        parser.error('--exit se koristi samo pri primeni profila.')
+        parser.error('--exit is only available when applying a profile.')
     if args.edit and args.ack_pause != 1:
-        parser.error('--ack-pause važi za komandnu primenu, ne za editor.')
+        parser.error('--ack-pause applies to CLI writes, not the editor.')
     entries = None
     rgb = None
     path = None
@@ -1054,14 +1055,14 @@ def main(argv=None):
             path, entries, rgb = load_profile_document(args.profile)
             if args.keep_menu_key and MENU_SLOT in entries:
                 entries.pop(MENU_SLOT)
-                print('Pritisak desnog enkodera ostaje neizmenjen (Ctrl+Shift+F12 za meni).')
+                print('Right encoder push action preserved (Ctrl+Shift+F12 for the menu).')
             if not entries and rgb is None:
-                raise ValueError('Profil nema dodela za primenu.')
+                raise ValueError('The profile has no assignments to apply.')
         except (OSError, ValueError, RecursionError) as error:
-            print('Profil nije učitan; ništa nije upisano: ' + str(error), file=sys.stderr)
+            print('Profile not loaded; nothing was written: ' + str(error), file=sys.stderr)
             return 2
         if args.dry_run:
-            print(f'Profil je ispravan: {path}\nStavki: {len(entries)}. Bez pristupa USB uređaju.')
+            print(f'Profile is valid: {path}\nAssignments: {len(entries)}. No USB access.')
             for slot, entry in sorted(entries.items()):
                 print(f'  {slot:2d}: {label(entry)}')
             if rgb is not None:
@@ -1072,7 +1073,7 @@ def main(argv=None):
     try:
         App(initial_entries=entries, profile_path=path, initial_rgb=rgb).mainloop()
     except tk.TclError as error:
-        print('Grafički prozor nije otvoren: ' + str(error), file=sys.stderr)
+        print('Unable to open the GUI: ' + str(error), file=sys.stderr)
         return 1
     return 0
 

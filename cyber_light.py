@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cyber Svetlina 0.1 — DDC/CI indikator u KDE sistemskoj kaseti."""
+"""cyber_light 0.1 — DDC/CI brightness indicator for the KDE system tray."""
 import argparse
 from pathlib import Path
 import re
@@ -14,10 +14,10 @@ from PyQt6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 def parse_brightness(output):
     match = re.search(r"^VCP\s+10\s+C\s+(\d+)\s+(\d+)\s*$", output, re.MULTILINE)
     if not match:
-        raise ValueError("Monitor nije vratio čitljivu vrednost svetline.")
+        raise ValueError("The monitor did not return a readable brightness value.")
     current, maximum = map(int, match.groups())
     if maximum <= 0 or not 0 <= current <= maximum:
-        raise ValueError("Monitor je vratio neispravnu vrednost svetline.")
+        raise ValueError("The monitor returned an invalid brightness value.")
     return current, maximum
 
 
@@ -64,22 +64,22 @@ class BrightnessTray(QSystemTrayIcon):
         self.autostart_path = Path(QStandardPaths.writableLocation(
             QStandardPaths.StandardLocation.ConfigLocation)) / "autostart/cyber-svetlina.desktop"
         self.menu = QMenu()
-        self.status = self.menu.addAction("Očitavam svetlinu…")
+        self.status = self.menu.addAction("Reading brightness…")
         self.status.setEnabled(False)
         self.menu.addSeparator()
-        self.menu.addAction(f"Svetlije  +{args.step}", lambda: self.change(args.step))
-        self.menu.addAction(f"Tamnije  −{args.step}", lambda: self.change(-args.step))
-        self.menu.addAction("Očitaj sada", self.refresh)
+        self.menu.addAction(f"Brighter  +{args.step}", lambda: self.change(args.step))
+        self.menu.addAction(f"Dimmer  −{args.step}", lambda: self.change(-args.step))
+        self.menu.addAction("Read now", self.refresh)
         self.menu.addSeparator()
-        self.autostart = self.menu.addAction("Pokreni pri prijavi")
+        self.autostart = self.menu.addAction("Start at login")
         self.autostart.setCheckable(True)
         self.autostart.setChecked(self.autostart_path.exists())
         self.autostart.triggered.connect(self.set_autostart)
         self.menu.addSeparator()
-        self.menu.addAction("Ugasi indikator", app.quit)
+        self.menu.addAction("Quit indicator", app.quit)
         self.setContextMenu(self.menu)
         self.activated.connect(self.on_activate)
-        self.setToolTip("Cyber Svetlina — očitavanje monitora")
+        self.setToolTip("cyber_light — reading monitor")
         self.process = QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.SeparateChannels)
         # Inherit the session environment, fixing only the CLI output language.
@@ -141,7 +141,7 @@ class BrightnessTray(QSystemTrayIcon):
             self.timeout.stop()
             self.active = False
             self.pending_delta = 0
-            self.show_error("Nije moguće pokrenuti ddcutil: " + self.process.errorString())
+            self.show_error("Cannot start ddcutil: " + self.process.errorString())
 
     def finished(self, code, status):
         self.timeout.stop()
@@ -151,8 +151,8 @@ class BrightnessTray(QSystemTrayIcon):
         self.active = False
         if self.timed_out or code != 0 or status != QProcess.ExitStatus.NormalExit:
             self.pending_delta = 0
-            self.show_error("Monitor ne odgovara (isteklo 8 s)." if self.timed_out else
-                            (errors.strip() or output.strip() or "DDC/CI komanda nije uspela."))
+            self.show_error("Monitor did not respond (8-second timeout)." if self.timed_out else
+                            (errors.strip() or output.strip() or "DDC/CI command failed."))
             return
         if operation == "read":
             try:
@@ -162,9 +162,9 @@ class BrightnessTray(QSystemTrayIcon):
                 return
             percent = round(100 * self.current / self.maximum)
             self.setIcon(make_icon(percent))
-            self.status.setText(f"Svetlina: {percent}%  ({self.current}/{self.maximum})")
-            self.setToolTip(f"Cyber Svetlina — {percent}%\nMonitor {self.args.display}\n"
-                            "Klik: meni • osvežavanje na " + str(self.args.interval) + " s")
+            self.status.setText(f"Brightness: {percent}%  ({self.current}/{self.maximum})")
+            self.setToolTip(f"cyber_light — {percent}%\nMonitor {self.args.display}\n"
+                            "Click: menu • polling every " + str(self.args.interval) + " s")
             if self.pending_delta:
                 self.run_pending()
         else:
@@ -173,8 +173,8 @@ class BrightnessTray(QSystemTrayIcon):
 
     def show_error(self, message):
         self.setIcon(make_icon())
-        self.status.setText("Svetlina: nema očitavanja")
-        self.setToolTip("Cyber Svetlina — " + message[:600] + "\nAutomatski pokušavam ponovo.")
+        self.status.setText("Brightness: unavailable")
+        self.setToolTip("cyber_light — " + message[:600] + "\nRetrying automatically.")
         print(message, file=sys.stderr, flush=True)
 
     def set_autostart(self, enabled):
@@ -184,8 +184,8 @@ class BrightnessTray(QSystemTrayIcon):
                 command = " ".join(desktop_quote(part) for part in (
                     sys.executable, Path(__file__).resolve(), "--display", self.args.display,
                     "--interval", self.args.interval, "--step", self.args.step))
-                text = ("[Desktop Entry]\nType=Application\nName=Cyber Svetlina\n"
-                        "Comment=DDC/CI indikator svetline monitora\n"
+                text = ("[Desktop Entry]\nType=Application\nName=cyber_light\n"
+                        "Comment=DDC/CI monitor brightness indicator\n"
                         f"Exec={command}\nTerminal=false\nIcon=display-brightness\n")
                 temp = self.autostart_path.with_suffix(".tmp")
                 temp.write_text(text, encoding="utf-8")
@@ -194,7 +194,7 @@ class BrightnessTray(QSystemTrayIcon):
                 self.autostart_path.unlink(missing_ok=True)
         except OSError as exc:
             self.autostart.setChecked(self.autostart_path.exists())
-            QMessageBox.warning(None, "Cyber Svetlina", "Nisam sačuvao automatsko pokretanje:\n" + str(exc))
+            QMessageBox.warning(None, "cyber_light", "Could not save autostart settings:\n" + str(exc))
 
     def shutdown(self):
         self.timer.stop()
@@ -208,24 +208,24 @@ class BrightnessTray(QSystemTrayIcon):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--display", type=int, default=1)
-    parser.add_argument("--interval", type=float, default=3.0, help="Razmak očitavanja u sekundama")
+    parser.add_argument("--interval", type=float, default=3.0, help="Polling interval in seconds")
     parser.add_argument("--step", type=int, default=5)
     args = parser.parse_args()
     if args.display < 1 or args.interval < 1 or args.step < 1:
-        parser.error("Monitor i korak moraju biti pozitivni; interval najmanje 1 s.")
+        parser.error("Display and step must be positive; interval must be at least 1 second.")
     app = QApplication(sys.argv[:1])
-    app.setApplicationName("Cyber Svetlina")
+    app.setApplicationName("cyber_light")
     app.setDesktopFileName("cyber-svetlina")
     app.setQuitOnLastWindowClosed(False)
     runtime = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.RuntimeLocation)
     lock = QLockFile(str(Path(runtime) / "cyber-svetlina.lock"))
     lock.setStaleLockTime(0)
     if not lock.tryLock(0):
-        print("Cyber Svetlina već radi — potraži broj u sistemskoj kaseti.")
+        print("cyber_light is already running — look for the number in the system tray.")
         return 0
     executable = shutil.which("ddcutil")
     if not executable:
-        QMessageBox.critical(None, "Cyber Svetlina", "Nedostaje ddcutil. Instaliraj: sudo apt install ddcutil")
+        QMessageBox.critical(None, "cyber_light", "ddcutil is missing. Install: sudo apt install ddcutil")
         return 1
     tray = BrightnessTray(app, args, executable)
     result = app.exec()
